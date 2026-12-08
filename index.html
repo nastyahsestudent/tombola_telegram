@@ -1,0 +1,703 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tombola dei Numeri</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Fraunces:ital,opsz,wght@0,9..144,400..800;1,9..144,400..800&display=swap" rel="stylesheet">
+<style>
+  :root{ --red:#D9262B; --red-soft:#FBE9E9; --muted:#E79A9C; --bg:#FFFFFF;
+    --display:'DM Serif Display', Georgia, serif;   /* headings & text */
+    --num:'Fraunces', Georgia, serif; }             /* numbers on balls & card */
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{margin:0;background:var(--bg);color:var(--red);font-family:var(--display)}
+  .ball,.cell,.timer{font-family:var(--num);font-weight:600;font-variation-settings:"opsz" 144, "SOFT" 100, "WONK" 1}
+  .big.word .w{font-family:var(--display);font-weight:400;font-variation-settings:normal}
+  .app{max-width:520px;margin:0 auto;min-height:100dvh;padding:12px 16px 16px;display:flex;flex-direction:column}
+  button{font-family:var(--display);color:var(--red);background:none;border:2px solid var(--red);border-radius:999px;padding:11px 18px;font-size:18px;cursor:pointer}
+  button.solid{background:var(--red);color:#fff}
+  button:active{transform:scale(.97)}
+  .screen{display:none;flex:1;flex-direction:column}
+  .screen.on{display:flex}
+
+  .title{font-size:min(19vw,104px);line-height:.9;letter-spacing:-.02em;text-align:center;margin:10px 0 6px;white-space:nowrap}
+  .title.small{font-size:min(13vw,64px);margin:6px 0}
+  .pair{display:flex;justify-content:space-between;gap:12px;margin:4px 6px 0}
+  .lab{text-align:center;line-height:1.15}
+  .lab small{display:block;font-size:13px}
+  .lab b{display:block;font-weight:400;font-size:19px}
+
+  /* start */
+  .group{margin:12px 0 0}
+  .group h3{font-weight:400;font-size:13px;text-align:center;margin:0 0 6px;letter-spacing:.04em;text-transform:uppercase}
+  .opts{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+  .opt{flex:1;min-width:0;text-align:center;line-height:1.1;padding:9px 8px;font-size:17px}
+  .opt small{display:block;font-size:12px;opacity:.85;margin-top:3px}
+  .opt.sel{background:var(--red);color:#fff}
+  
+  .balls{display:flex;justify-content:center;align-items:flex-end;margin-top:auto;padding-top:10px;height:104px}
+  .ball{width:104px;height:104px;border:3px solid var(--red);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:50px;background:#fff}
+  .balls .ball{width:78px;height:78px;font-size:38px}
+  .balls .ball:nth-child(1){transform:translate(14px,8px) rotate(-10deg)}
+  .balls .ball:nth-child(2){transform:translateY(-18px) rotate(4deg);z-index:1}
+  .balls .ball:nth-child(3){transform:translate(-14px,8px) rotate(12deg)}
+  .startrow{display:flex;gap:10px;margin-top:12px}
+  .startrow button{flex:1}
+
+  /* rules */
+  .rules{font-size:16px;line-height:1.35}
+  .rules h2{font-weight:400;font-size:24px;margin:20px 0 8px;text-align:center}
+  .grid20{display:grid;grid-template-columns:repeat(2,1fr);gap:2px 16px;font-size:15px}
+  .grid20 div{display:flex;gap:8px;border-bottom:1px solid var(--red-soft);padding:3px 0}
+  .grid20 i{font-style:normal;width:26px;text-align:right;opacity:.7}
+  .rule{border:2px solid var(--red);border-radius:16px;padding:10px 14px;margin:8px 0}
+  .rule b{font-weight:400;font-size:18px}
+  .gl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:15px}
+  .gl span:nth-child(odd){font-style:italic}
+
+  /* game: top bar */
+  .topbar{display:flex;justify-content:space-between;align-items:center;height:34px;gap:8px}
+  .link{border:none;padding:4px 2px;font-size:22px;line-height:1;width:40px;text-align:left}
+  .stat{font-size:13px;line-height:1.05;text-align:center;min-width:56px}
+  .stat b{display:block;font-weight:400;font-size:17px}
+  .timer{font-size:28px;line-height:1;min-width:84px;text-align:center}
+  .timer.hot{animation:tick 1s infinite}
+  .timer small{display:block;font-family:var(--display);font-weight:400;font-size:11px;font-variation-settings:normal}
+  @keyframes tick{50%{transform:scale(1.12)}}
+  body.tg .link{visibility:hidden}
+
+  /* prizes */
+  .ladder{display:flex;justify-content:center;gap:4px;margin:6px 0 0}
+  .ladder span{font-size:12px;border:1.5px solid var(--red);border-radius:999px;padding:2px 7px;white-space:nowrap}
+  .ladder span.me{background:var(--red);color:#fff}
+  .ladder span.them{opacity:.45;text-decoration:line-through}
+  .ladder span.cur{box-shadow:0 0 0 2px #fff,0 0 0 3.5px var(--red)}
+  .ladder i{font-style:normal;font-size:10px;margin-left:3px}
+
+  /* heroes */
+  .rivals{display:flex;gap:6px;margin:8px 0 0}
+  .rv{flex:1;display:flex;align-items:center;gap:5px;border:1.5px solid var(--red);border-radius:999px;padding:3px 7px 3px 3px;min-width:0;transition:background .15s,color .15s}
+  .rv .av{width:26px;height:26px;border-radius:50%;background:var(--red);color:#fff;font-size:12px;display:flex;align-items:center;justify-content:center;flex:none}
+  .rv .nm{font-size:12px;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .rv .tx{min-width:0;flex:1}
+  .rv .bn{font-size:14px;line-height:1.15;white-space:nowrap}
+  .rv.hot{animation:pulse 1s infinite}
+  .rv.flash{background:var(--red);color:#fff}
+  .rv.flash .av{background:#fff;color:var(--red)}
+  .rv.miss{opacity:.45}
+  @keyframes pulse{50%{box-shadow:0 0 0 4px var(--red-soft)}}
+
+  /* stage */
+  .stage{display:flex;justify-content:center;align-items:center;height:128px;margin:4px 0 0;position:relative}
+  .stage .mini{position:absolute;width:52px;height:52px;font-size:22px;border-width:2px;opacity:.9}
+  .stage .mini.l{left:2px;top:4px;transform:rotate(-9deg)}
+  .stage .mini.r{right:2px;bottom:4px;transform:rotate(10deg)}
+  .stage .mini.empty{border-style:dashed;opacity:.35}
+  .big{width:116px;height:116px;font-size:58px;margin:0 10px;border-width:3px;transition:transform .25s}
+  .big.word{padding:0;position:relative;z-index:2}
+  .big.word .w{position:absolute;left:50%;top:50%;white-space:nowrap;line-height:1;background:var(--red);color:#fff;padding:.2em .55em .26em;transform:translate(-50%,-50%) rotate(-15deg);box-shadow:0 0 0 3px #fff}
+  .tmu-slot{height:26px;display:flex;align-items:center;justify-content:center;margin-top:4px}
+  .tmu{background:var(--red);color:#fff;font-size:14px;line-height:1;padding:5px 12px;border-radius:999px;white-space:nowrap;visibility:hidden}
+  .tmu.on{visibility:visible;animation:pulse 1s infinite}
+  .tmu.toast{visibility:visible;animation:none;background:#fff;color:var(--red);box-shadow:inset 0 0 0 2px var(--red)}
+
+  /* card */
+  .card{display:grid;border:2px solid var(--red);border-radius:10px;overflow:hidden;margin:4px auto 0;width:100%}
+  .card.small{max-width:280px}
+  .cell{aspect-ratio:1/1;border-right:1px solid var(--muted);border-bottom:1px solid var(--muted);display:flex;align-items:center;justify-content:center;font-size:clamp(16px,5.4vw,26px);user-select:none}
+  .card.small .cell{font-size:24px}
+  .cell.num{cursor:pointer}
+  .cell.blank{background:repeating-linear-gradient(135deg,#fff 0 6px,var(--red-soft) 6px 8px)}
+  .cell .dot{width:84%;height:84%;border-radius:50%;display:flex;align-items:center;justify-content:center}
+  .cell.marked .dot{background:var(--red);color:#fff;animation:pop .25s}
+  .cell.hint .dot{outline:2px dashed var(--red);outline-offset:-2px;animation:blink .5s 3}
+  .cell.wrong{animation:shake .35s}
+  .cell.hot{background:var(--red-soft)}
+  .card.hotall{animation:pulse 1s infinite}
+  @keyframes pop{from{transform:scale(.4)}to{transform:scale(1)}}
+  @keyframes blink{50%{opacity:.2}}
+  @keyframes shake{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+
+  /* controls */
+  .fb{min-height:44px;text-align:center;font-size:16px;line-height:1.2;margin:8px 0 6px}
+  .fb .sm{display:block;font-size:13px;opacity:.9;margin-top:2px}
+  .fb .cd{font-family:var(--num);font-weight:600;background:var(--red);color:#fff;border-radius:999px;padding:1px 8px;margin-right:4px}
+  .actions{display:flex;gap:10px}
+  .actions button{flex:1;padding:10px 18px}
+  .answer{display:flex;gap:8px;margin-bottom:8px}
+  .answer input{flex:1;min-width:0;font-family:var(--display);font-size:20px;color:var(--red);border:2px solid var(--red);border-radius:999px;padding:9px 16px;outline:none;background:#fff}
+  .answer input::placeholder{color:var(--muted)}
+  .answer input:disabled{opacity:.5}
+  .answer button{padding:9px 18px}
+  .answer #btn-nope{font-size:15px;padding:9px 12px;white-space:nowrap}
+
+  /* keyboard open: compact */
+  body.kb .app{padding-top:4px}
+  body.kb #s-game .topbar{height:26px}
+  body.kb #s-game .topbar .stat span{display:none}
+  body.kb .timer{font-size:22px}
+  body.kb .timer small{display:none}
+  body.kb .ladder{display:none}
+  body.kb .rivals{margin-top:2px}
+  body.kb .rv{padding:1px 6px 1px 1px}
+  body.kb .rv .av{width:20px;height:20px;font-size:10px}
+  body.kb .rv .nm{display:none}
+  body.kb .cell{aspect-ratio:auto;height:30px;font-size:20px}
+  body.kb .card.small .cell{height:32px;font-size:21px}
+  body.kb .stage{height:62px}
+  body.kb .stage .mini{display:none}
+  body.kb .big{width:60px;height:60px;font-size:32px}
+  body.kb .tmu-slot{height:20px;margin-top:2px}
+  body.kb .tmu{font-size:12px;padding:3px 10px}
+  body.kb .fb{min-height:24px;margin:3px 0;font-size:13px;line-height:1.15}
+  body.kb .fb .sm{display:none}
+
+  /* overlay & modal */
+  .overlay{position:fixed;inset:0;background:rgba(255,255,255,.95);display:none;align-items:center;justify-content:center;flex-direction:column;z-index:10;cursor:pointer;text-align:center;padding:20px}
+  .overlay.on{display:flex;animation:fade .2s}
+  .overlay .who{font-size:20px;margin-bottom:6px}
+  .overlay .word{font-size:min(18vw,100px);line-height:1}
+  .overlay .sub{font-size:16px;margin-top:10px}
+  .modal{position:fixed;inset:0;background:rgba(255,255,255,.97);display:none;z-index:20;padding:16px;overflow:auto}
+  .modal.on{display:block;animation:fade .2s}
+  .modal .box{max-width:440px;margin:0 auto;border:2px solid var(--red);border-radius:20px;padding:18px 18px 16px;background:#fff}
+  .modal h2{font-weight:400;font-size:36px;line-height:1;text-align:center;margin:2px 0 10px}
+  .modal ol{padding-left:22px;margin:0 0 12px;font-size:15px;line-height:1.3}
+  .modal li{margin-bottom:5px}
+  .modal b{font-weight:400;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
+  .modal .heroes{display:grid;grid-template-columns:auto 1fr;gap:6px 10px;font-size:15px;margin:0 0 16px;align-items:center}
+  .modal .heroes .av{width:28px;height:28px;border-radius:50%;background:var(--red);color:#fff;font-size:12px;display:flex;align-items:center;justify-content:center}
+  .modal button{width:100%}
+  @keyframes fade{from{opacity:0}to{opacity:1}}
+
+  /* finale */
+  .res{width:100%;border-collapse:collapse;font-size:17px;margin:10px 0}
+  .res td{padding:7px 4px;border-bottom:1px solid var(--red-soft)}
+  .res td:last-child{text-align:right;white-space:nowrap}
+  .res tr.me td{background:var(--red);color:#fff}
+  .res tr.me td:first-child{border-radius:999px 0 0 999px;padding-left:12px}
+  .res tr.me td:last-child{border-radius:0 999px 999px 0;padding-right:12px}
+  .stats{display:flex;justify-content:space-around;margin:12px 0}
+  .errs{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:6px 0 14px}
+  .errs span{border:1.5px solid var(--red);border-radius:999px;padding:4px 10px;font-size:15px}
+  .center{text-align:center}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- START -->
+  <section class="screen on" id="s-start">
+    <div class="title disp">TOMBOLA!</div>
+    <div class="pair">
+      <div class="lab"><small>Allenamento</small><b>dei numeri</b></div>
+      <div class="lab"><small>Da uno</small><b>a novanta</b></div>
+    </div>
+    <div class="group">
+      <h3>Gioco</h3>
+      <div class="opts" id="types">
+        <button class="opt sel" data-type="classica">Classica<small>спокойно, в своём темпе</small></button>
+        <button class="opt" data-type="sfida">Sfida a tempo<small>3 минуты, соперники, 🫘</small></button>
+      </div>
+    </div>
+    <div class="group">
+      <h3>Modalità</h3>
+      <div class="opts" id="modes">
+        <button class="opt sel" data-mode="leggi">Leggi e segna<small>читай и отмечай</small></button>
+        <button class="opt" data-mode="scrivi">Scrivi il numero<small>напиши словом</small></button>
+      </div>
+    </div>
+    <div class="group lvl">
+      <h3>Livello</h3>
+      <div class="opts" id="levels">
+        <button class="opt sel" data-lvl="facile">Facile<small>1–30</small></button>
+        <button class="opt" data-lvl="medio">Medio<small>1–60</small></button>
+        <button class="opt" data-lvl="classico">Classico<small>1–90</small></button>
+      </div>
+    </div>
+    <div class="balls"><div class="ball">3</div><div class="ball">24</div><div class="ball">90</div></div>
+    <div class="startrow">
+      <button id="btn-rules">Regole &amp; Parole</button>
+      <button class="solid" id="btn-play">Gioca!</button>
+    </div>
+  </section>
+
+  <!-- RULES -->
+  <section class="screen" id="s-rules">
+    <div class="topbar"><button class="link" data-go="s-start">←</button><span></span></div>
+    <div class="title small disp">Regole &amp; Parole</div>
+    <div class="rules">
+      <h2>Как играть</h2>
+      <p>У тебя карточка — <i>la cartella</i>. Ведущий тянет числа из мешочка (<i>il sacchetto</i>). Призы по очереди: 2 числа в одном ряду — <i>ambo</i>, 3 — <i>terno</i>, 4 — <i>quaterna</i>, 5 — <i>cinquina</i>, вся карточка — <b>TOMBOLA!</b></p>
+      <p><b>Leggi e segna:</b> число выпадает словом — найди его на карточке. Нет у тебя — жми <i>«Non ce l'ho»</i>.<br><b>Scrivi il numero:</b> выпадает цифра. Есть на карточке — напиши её словом. Нет — <i>«Non ce l'ho»</i>.</p>
+      <p><b>Classica</b> — спокойная игра в своём темпе.<br><b>Sfida a tempo</b> — 3 минуты против <i>Nonna Pina, Zio Gino</i> и <i>Cugina Giulia</i>: кто первым ответил, получает фасоль 🫘.</p>
+      <h2>Da 0 a 20</h2>
+      <div class="grid20" id="g20"></div>
+      <h2>Le decine</h2>
+      <div class="grid20" id="g10"></div>
+      <h2>Tre regole</h2>
+      <div class="rule"><b>1. Всё пишется слитно</b><br>venti + sette → <i>ventisette</i>, cinquanta + due → <i>cinquantadue</i></div>
+      <div class="rule"><b>2. Гласная выпадает перед uno и otto</b><br>venti + uno → <i>ventuno</i>, trenta + otto → <i>trentotto</i></div>
+      <div class="rule"><b>3. Tre в конце получает ударение</b><br><i>ventitré, trentatré, novantatré</i> (но просто <i>tre</i>)</div>
+      <h2>Parole della tombola</h2>
+      <div class="gl">
+        <span>la tombola</span><span>итальянское рождественское лото</span>
+        <span>la cartella</span><span>карточка с числами</span>
+        <span>il sacchetto</span><span>мешочек с бочонками</span>
+        <span>i fagioli</span><span>фасоль — ею и играют</span>
+        <span>Non ce l'ho!</span><span>У меня такого нет!</span>
+        <span>Mi manca uno!</span><span>Мне не хватает одного!</span>
+        <span>Al volo!</span><span>С лёту! — ответ быстрее всех</span>
+        <span>ambo, terno</span><span>2 и 3 числа в ряду</span>
+        <span>quaterna, cinquina</span><span>4 и 5 чисел в ряду</span>
+        <span>Ho fatto tombola!</span><span>У меня tombola! (вся карточка)</span>
+      </div>
+      <div class="startrow"><button class="solid" id="btn-play2">Gioca!</button></div>
+    </div>
+  </section>
+
+  <!-- GAME -->
+  <section class="screen" id="s-game">
+    <div class="topbar">
+      <button class="link" id="btn-quit">←</button>
+      <div class="timer" id="g-timer"></div>
+      <div class="stat" id="g-right"><span id="g-rlab"></span><b id="g-rval"></b></div>
+    </div>
+    <div class="ladder" id="ladder"></div>
+    <div class="rivals" id="rivals"></div>
+    <div class="stage">
+      <div class="ball mini l empty" id="prev2"></div>
+      <div class="ball big" id="cur"></div>
+      <div class="ball mini r empty" id="prev1"></div>
+    </div>
+    <div class="tmu-slot"><div class="tmu" id="tmu"></div></div>
+    <div class="card" id="card"></div>
+    <div class="fb" id="fb"></div>
+    <form class="answer" id="act-scrivi" autocomplete="off">
+      <input id="inp" type="text" placeholder="scrivi in lettere…" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send">
+      <button class="solid" type="submit">→</button>
+    </form>
+    <div class="actions" id="act-nope"><button id="btn-nope">Non ce l'ho</button></div>
+    <div class="actions" id="act-next" style="display:none"><button class="solid" id="btn-next">Avanti →</button></div>
+  </section>
+
+  <!-- FINALE -->
+  <section class="screen" id="s-end">
+    <div class="title disp" id="e-title">TOMBOLA!</div>
+    <div class="center" style="font-size:18px" id="e-sub"></div>
+    <table class="res" id="e-res"></table>
+    <div class="stats" id="e-stats"></div>
+    <div class="center" id="e-errt" style="font-size:15px"></div>
+    <div class="errs" id="e-errs"></div>
+    <div class="startrow" style="margin-top:auto">
+      <button data-go="s-start">Menu</button>
+      <button class="solid" id="btn-again">Ancora!</button>
+    </div>
+  </section>
+</div>
+
+<!-- Sfida rules popup -->
+<div class="modal" id="m-rules"><div class="box">
+  <h2>Sfida a tempo</h2>
+  <ol>
+    <li>У тебя <b>3 минуты</b>. Числа выпадают одно за другим.</li>
+    <li>С тобой играют трое героев. <b>Кто первым ответил правильно — получает 1 🫘.</b> Герой, который успел первым, вспыхивает красным.</li>
+    <li>Призы на карточке тоже дают фасоль: ambo +1, terno +2, quaterna +3, cinquina +4, <b>tombola +5</b>.</li>
+    <li>Tombola может собрать <b>кто угодно</b> — тогда игра заканчивается сразу.</li>
+    <li>Последние 10 секунд фасоль за скорость <b>×2</b>.</li>
+    <li><b>Карточку отмечаешь только ты.</b> Опередили — фасоль у героя, но число всё равно отметь (или «Non ce l'ho»): на это 5 секунд, иначе оно вернётся в мешочек.</li>
+    <li>Ошибка — фасоли за это число уже не будет, но ответ можно исправить. У всех старт с 0 🫘.</li>
+  </ol>
+  <div class="heroes">
+    <div class="av">NP</div><div><b>Nonna Pina</b> — не торопится, но никогда не ошибается</div>
+    <div class="av">ZG</div><div><b>Zio Gino</b> — очень быстрый, но иногда ошибается</div>
+    <div class="av">CG</div><div><b>Cugina Giulia</b> — где-то посередине</div>
+  </div>
+  <button class="solid" id="btn-via">Via!</button>
+</div></div>
+
+<div class="overlay" id="ov"><div class="who" id="ov-who"></div><div class="word disp" id="ov-w"></div><div class="sub" id="ov-s"></div></div>
+
+<script>
+/* ---------- Telegram ---------- */
+const tg=window.Telegram&&Telegram.WebApp&&Telegram.WebApp.initData?Telegram.WebApp:null;
+if(tg){ try{ tg.ready(); tg.expand(); tg.disableVerticalSwipes&&tg.disableVerticalSwipes();
+  tg.setHeaderColor&&tg.setHeaderColor("#ffffff"); tg.setBackgroundColor&&tg.setBackgroundColor("#ffffff");
+  document.body.classList.add("tg"); tg.BackButton.onClick(()=>{ endTimers(); show("s-start"); }); }catch(e){} }
+const haptic=t=>{ try{ if(!tg) return; if(t==="ok"||t==="error") tg.HapticFeedback.notificationOccurred(t==="ok"?"success":"error"); else tg.HapticFeedback.impactOccurred("light"); }catch(e){} };
+
+/* ---------- Italian numbers ---------- */
+const U=["zero","uno","due","tre","quattro","cinque","sei","sette","otto","nove","dieci","undici","dodici","tredici","quattordici","quindici","sedici","diciassette","diciotto","diciannove"];
+const T={2:"venti",3:"trenta",4:"quaranta",5:"cinquanta",6:"sessanta",7:"settanta",8:"ottanta",9:"novanta"};
+function word(n){ if(n<20) return U[n]; const d=Math.floor(n/10), r=n%10; let b=T[d];
+  if(r===1||r===8) b=b.slice(0,-1); if(r===0) return b; return b+(r===3?"tré":U[r]); }
+const strip=s=>s.normalize("NFD").replace(/[̀-ͯ]/g,"");
+const norm=s=>s.trim().toLowerCase().replace(/[’']/g,"").replace(/\s+/g," ");
+
+/* ---------- config ---------- */
+const LV={ facile:{max:30,name:"Facile"}, medio:{max:60,name:"Medio"}, classico:{max:90,name:"Classico"} };
+const PRIZES=["Ambo","Terno","Quaterna","Cinquina","Tombola"];
+const PRIZE_BEANS=[1,2,3,4,5];
+const GAME_MS=180000, FINAL_MS=10000;
+const W_ME=12, W_RIVAL=10;                 // sfida draw weights (simulated: you finish first ~38%)
+/* heroes adapt to YOUR pace: answer time = your recent average × f (random in range) */
+const HEROES=[ {name:"Nonna Pina",   short:"Nonna Pina", av:"NP", f:[0.9,1.3],  acc:1   },
+               {name:"Zio Gino",     short:"Zio Gino",   av:"ZG", f:[0.7,1.05], acc:.75 },
+               {name:"Cugina Giulia",short:"Giulia",     av:"CG", f:[0.85,1.2], acc:.9  } ];
+const PACE0={leggi:3500, scrivi:6000};     // starting guess before we know you
+/* your pace is remembered on this device between games (separately for Leggi and Scrivi) */
+const memStore={};
+const store={ get(k){ try{ return JSON.parse(localStorage.getItem(k)); }catch(e){ return memStore[k]||null; } },
+              set(k,v){ memStore[k]=v; try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} } };
+const paceKey=m=>"tombola_pace_"+m;
+const HERO_MIN=1000, HERO_MAX=12000, PACE_N=5;
+const pace=()=>{ const a=G.rt.slice(-PACE_N); if(!a.length) return PACE0[G.mode];
+  // median of your last clean answers, blended with the starting guess while samples are few
+  const b=[...a].sort((x,y)=>x-y), m=b.length%2?b[(b.length-1)/2]:(b[b.length/2-1]+b[b.length/2])/2;
+  const w=a.length/PACE_N; return w*m+(1-w)*PACE0[G.mode]; };
+const YOUR_S=5;                            // after a hero wins, you still have 5 s to answer
+const $=id=>document.getElementById(id);
+let type="classica", mode="leggi", lvl="facile", G=null;
+
+/* ---------- screens ---------- */
+function show(id){
+  document.querySelectorAll(".screen").forEach(s=>s.classList.toggle("on",s.id===id)); window.scrollTo(0,0);
+  if(tg){ try{ id==="s-start"?tg.BackButton.hide():tg.BackButton.show(); }catch(e){} }
+}
+document.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>{ endTimers(); show(b.dataset.go); });
+function pick(groupId,attr,set){ $(groupId).querySelectorAll("button").forEach(b=>b.onclick=()=>{
+  $(groupId).querySelectorAll("button").forEach(x=>x.classList.remove("sel")); b.classList.add("sel"); set(b.dataset[attr]); }); }
+pick("types","type",v=>type=v);
+pick("modes","mode",v=>mode=v);
+pick("levels","lvl",v=>lvl=v);
+$("btn-rules").onclick=()=>show("s-rules");
+$("btn-play").onclick=$("btn-play2").onclick=$("btn-again").onclick=()=>{ if(type==="sfida") $("m-rules").classList.add("on"); else start(); };
+$("btn-via").onclick=()=>{ $("m-rules").classList.remove("on"); start(); };
+$("btn-quit").onclick=()=>{ endTimers(); show("s-start"); };
+$("g20").innerHTML=Array.from({length:21},(_,i)=>`<div><i>${i}</i>${U[i]||"venti"}</div>`).join("");
+$("g10").innerHTML=[30,40,50,60,70,80,90,100].map(n=>`<div><i>${n}</i>${n===100?"cento":T[n/10]}</div>`).join("");
+
+/* ---------- cards ---------- */
+const rnd=n=>Math.floor(Math.random()*n);
+const rand=(a,b)=>a+Math.random()*(b-a);
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=rnd(i+1);[a[i],a[j]]=[a[j],a[i]]}return a};
+function classicCard(){
+  for(;;){ const cnt=Array(9).fill(1); let extra=6;
+    while(extra){const c=rnd(9); if(cnt[c]<3){cnt[c]++;extra--}}
+    const grid=[0,1,2].map(()=>Array(9).fill(null)), rowSum=[0,0,0];
+    for(let c=0;c<9;c++){ const rows=shuffle([0,1,2]).slice(0,cnt[c]).sort();
+      const lo=c===0?1:c*10, hi=c===8?90:c*10+9;
+      const nums=shuffle(Array.from({length:hi-lo+1},(_,i)=>lo+i)).slice(0,cnt[c]).sort((a,b)=>a-b);
+      rows.forEach((r,i)=>{grid[r][c]=nums[i];rowSum[r]++}); }
+    if(rowSum.every(s=>s===5)) return {cols:9,grid}; }
+}
+function smallCard(max){
+  const nums=shuffle(Array.from({length:max},(_,i)=>i+1)).slice(0,15).sort((a,b)=>a-b);
+  const grid=[0,1,2].map(()=>Array(5).fill(null)); nums.forEach((n,i)=>grid[i%3][Math.floor(i/3)]=n);
+  return {cols:5,grid};
+}
+const makeCard=()=>lvl==="classico"?classicCard():smallCard(LV[lvl].max);
+function player(h){ const card=makeCard(); return {...h,card,set:new Set(card.grid.flat().filter(Boolean)),marked:new Set(),beans:0,rounds:0}; }
+
+/* ---------- state helpers ---------- */
+function endTimers(){ if(!G) return; G.over=true; G.timers.forEach(clearTimeout); clearInterval(G.tick); G.timers=[];
+  $("ov").classList.remove("on"); document.body.classList.remove("kb"); }
+function later(fn,ms){ const g=G, t=setTimeout(()=>{ if(!g.over&&g===G) fn(); },ms); G.timers.push(t); return t; }
+const me=()=>G.P[0];
+const sfida=()=>G.type==="sfida";
+const rowCounts=p=>p.card.grid.map(r=>r.filter(n=>n&&p.marked.has(n)).length);
+const need=()=>G.k<4?G.k+2:15;
+const qualifies=p=>G.k<4?Math.max(...rowCounts(p))>=need():p.marked.size===15;
+const mancaUno=p=>G.k>0&&G.k<=4&&(G.k<4?!qualifies(p)&&Math.max(...rowCounts(p))===need()-1:p.marked.size===14);
+
+/* ---------- start ---------- */
+function start(){
+  endTimers();
+  const P=[player({name:"Tu",av:"TU"})];
+  if(type==="sfida") HEROES.forEach(h=>P.push(player(h)));
+  G={type,mode,L:LV[lvl],P,drawn:[],rt:(store.get(paceKey(mode))||[]).slice(-PACE_N),cur:null,k:0,prizes:[],errors:[],answers:0,correct:0,
+     over:false,timers:[],tick:null,round:null,t0:Date.now(),tEnd:0,mult:1,toastT:null};
+  renderCard(); renderLadder(); renderRivals();
+  setBall($("prev1"),null); setBall($("prev2"),null);
+  $("rivals").style.display=sfida()?"flex":"none";
+  $("act-scrivi").style.display=mode==="scrivi"?"flex":"none";
+  (mode==="scrivi"?$("act-scrivi"):$("act-nope")).appendChild($("btn-nope"));
+  $("act-nope").style.display=mode==="leggi"?"flex":"none"; $("act-next").style.display="none";
+  $("fb").innerHTML=""; $("tmu").className="tmu";
+  if(sfida()){ G.tEnd=Date.now()+GAME_MS; G.tick=setInterval(tick,200); tick(); }
+  renderTop(); show("s-game"); later(draw,300);
+}
+function renderTop(){
+  if(sfida()){ $("g-rlab").textContent="Tu"; $("g-rval").textContent=`🫘 ${me().beans}`; }
+  else { $("g-timer").innerHTML=""; $("g-rlab").textContent="Estratti"; $("g-rval").textContent=G.drawn.length; }
+}
+function tick(){
+  const left=Math.max(0,G.tEnd-Date.now()), s=Math.ceil(left/1000);
+  $("g-timer").innerHTML=`${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}${left<=FINAL_MS?"<small>×2 🫘</small>":""}`;
+  $("g-timer").classList.toggle("hot",left<=FINAL_MS); G.mult=left<=FINAL_MS?2:1;
+  if(left<=0) endGame("time");
+}
+
+/* ---------- render ---------- */
+function renderCard(){
+  const c=$("card"), card=me().card; c.className="card"+(card.cols===5?" small":"");
+  c.style.gridTemplateColumns=`repeat(${card.cols},1fr)`; c.innerHTML="";
+  card.grid.forEach((row,r)=>row.forEach((n,i)=>{
+    const d=document.createElement("div"); d.className="cell "+(n?"num":"blank"); d.dataset.row=r;
+    if(i===card.cols-1) d.style.borderRight="none"; if(r===2) d.style.borderBottom="none";
+    if(n){ d.dataset.n=n; d.innerHTML=`<div class="dot">${n}</div>`; d.onclick=()=>tapCell(d,n); }
+    c.appendChild(d); }));
+}
+const cellOf=n=>$("card").querySelector(`[data-n="${n}"]`);
+function renderLadder(){
+  $("ladder").innerHTML=PRIZES.map((p,i)=>{ const w=G.prizes[i];
+    const cls=w?(w.who===0?"me":"them"):(i===G.k?"cur":"");
+    return `<span class="${cls}">${p}${w&&w.who!==0?`<i>${G.P[w.who].av}</i>`:""}</span>`; }).join("");
+}
+function renderRivals(){
+  if(!sfida()){ $("rivals").innerHTML=""; return; }
+  $("rivals").innerHTML=G.P.slice(1).map((p,i)=>
+    `<div class="rv" id="rv${i+1}"><div class="av">${p.av}</div><div class="tx"><div class="nm">${p.short}</div><div class="bn">🫘 ${p.beans}</div></div></div>`).join("");
+}
+function renderMine(){
+  const card=$("card"); card.querySelectorAll(".cell.hot").forEach(c=>c.classList.remove("hot")); card.classList.remove("hotall");
+  let msg="";
+  if(mancaUno(me())){
+    if(G.k===4){ card.classList.add("hotall"); msg="Ti manca uno per la TOMBOLA!"; }
+    else { rowCounts(me()).forEach((c,r)=>{ if(c===need()-1) card.querySelectorAll(`.cell[data-row="${r}"]`).forEach(x=>x.classList.add("hot")); });
+      msg=`Ti manca uno per ${G.k===1?"il terno":G.k===2?"la quaterna":"la cinquina"}!`; }
+  }
+  if(G.toastT) return;                     // a toast is showing; it restores this when done
+  $("tmu").className="tmu"+(msg?" on":""); $("tmu").textContent=msg;
+}
+function toast(msg){
+  clearTimeout(G.toastT); $("tmu").className="tmu toast"; $("tmu").textContent=msg;
+  G.toastT=setTimeout(()=>{ G.toastT=null; renderMine(); },1700);
+}
+function setBall(el,n){ el.classList.toggle("empty",n==null); el.textContent=n==null?"":n; }
+function flashHero(i){ const el=$("rv"+i); if(!el) return; el.classList.add("flash"); setTimeout(()=>el.classList.remove("flash"),900); }
+
+/* ---------- draw ---------- */
+function draw(){
+  if(G.over) return;
+  if($("ov").classList.contains("on")){ return later(draw,300); }
+  if(G.cur!=null){ setBall($("prev2"),G.drawn.length>1?G.drawn[G.drawn.length-2]:null); setBall($("prev1"),G.cur); }
+  const left=[]; for(let n=1;n<=G.L.max;n++) if(!G.drawn.includes(n)) left.push(n);
+  if(!left.length){ if(sfida()) return endGame("time"); return finish(); }
+  let n;
+  if(sfida()){
+    const w=left.map(x=>me().set.has(x)?W_ME:(G.P.slice(1).some(p=>p.set.has(x))?W_RIVAL:1));
+    let r=Math.random()*w.reduce((a,b)=>a+b), i=0; while((r-=w[i])>0) i++; n=left[i];
+  } else {
+    const mine=left.filter(x=>me().set.has(x)), other=left.filter(x=>!me().set.has(x));
+    const pool=(mine.length&&(Math.random()<.5||!other.length))?mine:other; n=pool[rnd(pool.length)];
+  }
+  G.cur=n; G.drawn.push(n);
+  G.round={id:G.drawn.length, open:true, done:false, err:false, fbMain:"", left:null, t0:Date.now()};
+  if(sfida()){
+    G.P.slice(1).forEach(p=>{ if(p.set.has(n)) p.marked.add(n); });
+    G.P.slice(1).forEach((h,i)=>scheduleHero(i+1));
+    renderRivals();
+  }
+  const big=$("cur");
+  big.style.transform=`rotate(${rnd(17)-8}deg) scale(.85)`; setTimeout(()=>big.style.transform=`rotate(${rnd(13)-6}deg)`,30);
+  if(G.mode==="leggi"){ big.innerHTML=`<span class="w">${word(n)}</span>`; big.classList.add("word"); fitWord(); }
+  else { big.textContent=n; big.classList.remove("word"); }
+  renderTop(); $("act-next").style.display="none";
+  $("fb").innerHTML="";
+  $("act-nope").style.display=G.mode==="leggi"?"flex":"none";
+  $("btn-nope").disabled=false;
+  if(G.mode==="scrivi"){ $("act-scrivi").style.display="flex"; const inp=$("inp"); inp.value=""; inp.disabled=false; inp.focus(); }
+}
+
+/* ---------- sfida: heroes race ----------
+   R.open  = the bean is still up for grabs
+   R.done  = you have answered this number (only you ever mark your card) */
+const canAnswer=()=>G&&G.round&&!G.over&&(sfida()?!G.round.done:G.round.open);
+function scheduleHero(i){
+  const h=G.P[i], R=G.round, ms=Math.min(HERO_MAX,Math.max(HERO_MIN,pace()*rand(h.f[0],h.f[1])));
+  later(()=>{
+    if(G.round!==R||!R.open) return;
+    if(Math.random()<h.acc) heroWins(i);
+    else { const el=$("rv"+i); el&&el.classList.add("miss"); toast(`${h.name} sbaglia!`); }
+  },ms);
+}
+function heroWins(i){
+  const R=G.round; R.open=false; const p=G.P[i]; p.beans+=G.mult; p.rounds++;
+  flashHero(i); haptic("light"); toast(`${p.name} è più veloce! +${G.mult} 🫘`);
+  renderRivals(); renderTop(); processPrizes(i); if(G.over) return;
+  if(R.done) return nextRound();
+  R.left=YOUR_S; renderFb(); countdown(R);
+}
+function countdown(R){
+  later(()=>{ if(G.round!==R||R.done) return; R.left--; if(R.left>0){ renderFb(); return countdown(R); } timeUp(); },1000);
+}
+function renderFb(){
+  const R=G.round; if(!R) return;
+  const cd=R.left!=null?`<b class="cd">⏱ ${R.left}</b> `:"";
+  $("fb").innerHTML=cd+(R.fbMain||(R.left!=null?"Твой ход!":""));
+}
+function timeUp(){
+  const R=G.round, n=G.cur; R.done=true; R.left=null; G.answers++; G.errors.push(n); haptic("error");
+  lockInputs();
+  if(me().set.has(n)){ G.drawn=G.drawn.filter(x=>x!==n); flashCell(n);
+    $("fb").innerHTML=`Время вышло — <b>${n}</b> (${word(n)}) вернулось в мешочек`; }
+  else $("fb").innerHTML=`Время вышло — <b>${word(n)}</b> = ${n}, его не было на карточке`;
+  nextRound();
+}
+function youDone(html){
+  const R=G.round; R.done=true; R.left=null; lockInputs();
+  if(!R.err){ G.rt.push(Date.now()-R.t0); store.set(paceKey(G.mode),G.rt.slice(-PACE_N)); }   // only clean answers define your pace
+  if(R.open){ R.open=false;
+    if(!R.err){ me().beans+=G.mult; me().rounds++; haptic("ok"); $("fb").innerHTML=`<span class="disp">Al volo! +${G.mult} 🫘</span><span class="sm">${html}</span>`; }
+    else { haptic("light"); $("fb").innerHTML=`Теперь верно ✓<span class="sm">${html}</span>`; }
+  } else { haptic("light"); $("fb").innerHTML=`Segnato ✓<span class="sm">${html}</span>`; }
+  renderRivals(); renderTop(); processPrizes(0); renderMine();
+  if(!G.over) nextRound();
+}
+function nextRound(){ later(draw, 800); }
+function lockInputs(){ $("inp").disabled=true; $("btn-nope").disabled=true; }
+function processPrizes(roundWinner){
+  while(G.k<5){
+    const cands=G.P.map((p,i)=>qualifies(p)?i:-1).filter(i=>i>=0);
+    if(!cands.length) break;
+    const who=cands.includes(roundWinner)?roundWinner:cands[rnd(cands.length)];
+    const k=G.k, beans=PRIZE_BEANS[k]; G.P[who].beans+=beans; G.prizes[k]={who,beans}; G.k++;
+    renderLadder(); renderRivals(); renderTop();
+    if(k===4){ return endGame("tombola",who); }
+    toast(`${who===0?"Tu":G.P[who].name}: ${PRIZES[k]}! +${beans} 🫘`);
+    if(who===0) haptic("ok"); else flashHero(who);
+  }
+}
+function endGame(why,who){
+  if(G.over) return; G.over=true; G.timers.forEach(clearTimeout); clearInterval(G.tick); document.body.classList.remove("kb");
+  $("inp").disabled=true;
+  if(why==="time") overlay("Tempo scaduto!","FINE","",finish);
+  else overlay(who===0?"Ho fatto…":G.P[who].name+":","TOMBOLA!","+5 🫘",finish);
+}
+
+/* ---------- answers ---------- */
+function markMe(n){ const el=cellOf(n); if(!el) return; el.classList.add("marked"); me().marked.add(n); }
+function flashCell(n){ const c=cellOf(n); if(!c) return; c.classList.add("hint"); setTimeout(()=>c.classList.remove("hint"),1600); }
+function answered(ok,html,errHtml){
+  G.answers++; if(ok) G.correct++; else G.errors.push(G.cur);
+  if(sfida()){
+    const R=G.round;
+    if(ok) return youDone(html);
+    R.err=true; R.fbMain=errHtml; haptic("error"); renderFb();
+    if(G.mode==="scrivi"){ $("inp").value=""; $("inp").focus(); }
+    return;
+  }
+  // classica
+  G.round.open=false;
+  if(ok){ haptic("light"); $("fb").innerHTML=html; }
+  else { haptic("error"); $("fb").innerHTML=errHtml;
+    $("act-nope").style.display="none"; $("act-scrivi").style.display="none"; $("act-next").style.display="flex"; }
+  const before=G.k;
+  while(G.k<4&&qualifies(me())){ G.prizes[G.k]={who:0,beans:0}; G.k++; }
+  if(me().marked.size===me().set.size){ G.prizes[4]={who:0,beans:0}; G.k=5; renderLadder(); return later(()=>endGame("tombola",0), 500); }
+  renderLadder(); renderMine();
+  const go=()=>{ if(ok) later(draw,650); };
+  if(G.k>before){ const k=G.k-1; overlay("Evviva!",PRIZES[k]+"!",["Два в ряд","Три в ряд","Четыре в ряд","Пять в ряд — весь ряд!"][k],go); } else go();
+}
+$("btn-next").onclick=()=>draw();
+
+/* Leggi e segna */
+function tapCell(el,n){
+  const R=G&&G.round; if(G.mode!=="leggi"||!canAnswer()||el.classList.contains("marked")) return;
+  const c=G.cur;
+  if(n===c){ markMe(n); return answered(true,`${word(n)} = ${n}`); }
+  el.classList.add("wrong"); setTimeout(()=>el.classList.remove("wrong"),400);
+  if(!sfida()) R.open=false;
+  if(me().set.has(c)&&!sfida()){ flashCell(c); markMe(c); }
+  answered(false,"",me().set.has(c)
+    ? `Не то: <b>${word(c)}</b> — это <b>${c}</b>, а отмечено ${n}.${sfida()?' Найди '+c+'!':''}`
+    : `<b>${word(c)}</b> — это <b>${c}</b>, его нет на карточке.<span class="sm">Нужно было «Non ce l'ho».</span>`);
+}
+$("btn-nope").onclick=()=>{
+  const R=G&&G.round; if(!canAnswer()) return; const c=G.cur;
+  if(!sfida()) R.open=false;
+  if(!me().set.has(c)) return answered(true,`${word(c)} = ${c} — у тебя его нет.`);
+  if(!sfida()){ flashCell(c); markMe(c); }
+  answered(false,"",G.mode==="leggi"?`А вот и есть! <b>${word(c)}</b> — это <b>${c}</b>, оно у тебя на карточке.${sfida()?' Отметь его!':''}`
+                                     :`А вот и есть! <b>${c}</b> у тебя на карточке. Пишется: <b>${word(c)}</b>${sfida()?' — напиши!':''}`);
+};
+
+/* Scrivi il numero */
+function ruleHint(n){
+  const w=word(n), d=Math.floor(n/10), r=n%10;
+  if(n>20&&(r===1||r===8)) return `Гласная выпадает перед ${U[r]}: ${T[d]} + ${U[r]} → <b>${w}</b>`;
+  if(n>=11&&n<=19) return `Правильно: <b>${w}</b>. Числа 11–19 надо просто запомнить`;
+  if(n>20&&r) return `Десятки + единицы слитно: ${T[d]} + ${U[r]} → <b>${w}</b>`;
+  return `Правильно: <b>${w}</b>`;
+}
+$("act-scrivi").onsubmit=e=>{
+  e.preventDefault(); const R=G&&G.round; if(!canAnswer()) return;
+  const raw=$("inp").value; if(!raw.trim()) return;
+  const n=G.cur, w=word(n), a=norm(raw), flat=strip(a).replace(/ /g,"");
+  if(!sfida()){ R.open=false; $("inp").disabled=true; }
+  if(!me().set.has(n))
+    return answered(false,"",`<b>${n}</b> нет на твоей карточке — нужно было «Non ce l'ho».<span class="sm">${flat===strip(w)?"Написано верно":"Пишется: <b>"+w+"</b>"}</span>`);
+  if(a===w){ markMe(n); return answered(true,`${n} = ${w}`); }
+  if(strip(a)===strip(w)){ markMe(n); return answered(true,`Quasi! <b>${w}</b> — ${w.endsWith("tré")?"на конце -tré нужно ударение":"проверь ударение"}`); }
+  if(flat===strip(w)){ markMe(n); return answered(true,`Quasi! <b>${w}</b> пишется слитно`); }
+  if(!sfida()) markMe(n);
+  answered(false,"",`«${raw.trim().replace(/[<>&]/g,"")}» — не так. ${ruleHint(n)}`);
+};
+
+/* word ribbon fits between the corner balls */
+function fitWord(){
+  const sp=$("cur").querySelector(".w"); if(!sp) return;
+  const kb=document.body.classList.contains("kb"), stageW=$("cur").parentElement.clientWidth;
+  const maxW=kb?Math.min(260,stageW-24):Math.min(230,stageW-2*72); let fs=kb?24:32;
+  do{ sp.style.fontSize=fs+"px"; fs--; } while(fs>14&&sp.offsetWidth>maxW);
+}
+if(document.fonts) document.fonts.ready.then(fitWord);
+
+/* keyboard detection → compact layout */
+function checkKb(){
+  const vv=window.visualViewport; if(!vv) return;
+  const kb=$("s-game").classList.contains("on") && vv.height < window.innerHeight*0.75;
+  if(kb!==document.body.classList.contains("kb")){ document.body.classList.toggle("kb",kb); fitWord(); if(kb) window.scrollTo(0,0); }
+}
+if(window.visualViewport) visualViewport.addEventListener("resize",checkKb);
+window.addEventListener("resize",()=>{ checkKb(); fitWord(); });
+
+/* ---------- overlay ---------- */
+let ovCb=null;
+function overlay(who,w,s,cb){
+  $("ov-who").textContent=who; $("ov-w").textContent=w; $("ov-s").textContent=s||""; $("ov").classList.add("on"); ovCb=cb||null;
+  clearTimeout(overlay.t); overlay.t=setTimeout(closeOv,1500);
+}
+function closeOv(){ if(!$("ov").classList.contains("on")) return; $("ov").classList.remove("on"); const cb=ovCb; ovCb=null; cb&&cb();
+  if(G&&G.mode==="scrivi"&&canAnswer()) $("inp").focus(); }
+$("ov").onclick=closeOv;
+
+/* ---------- finale ---------- */
+function finish(){
+  document.body.classList.remove("kb");
+  const acc=Math.round(100*G.correct/Math.max(1,G.answers))+"%";
+  const errs=[...new Set(G.errors)];
+  $("e-errt").textContent=errs.length?"Повтори эти числа:":"Ни одной ошибки — perfetto!";
+  $("e-errs").innerHTML=errs.map(n=>`<span>${n} — ${word(n)}</span>`).join("");
+  if(sfida()){
+    const rank=G.P.map((p,i)=>({...p,i})).sort((a,b)=>b.beans-a.beans||(a.i===0?-1:1));
+    const top=rank[0], tie=rank[1]&&rank[1].beans===top.beans;
+    const t=G.prizes[4];
+    $("e-title").textContent=top.i===0&&!tie?"Hai vinto!":tie&&rank.slice(0,2).some(p=>p.i===0)?"Pareggio!":"Peccato!";
+    $("e-sub").textContent=(t?`Tombola di ${t.who===0?"te":G.P[t.who].name}`:"Tempo scaduto")+(top.i!==0&&!tie?` · vince ${top.name}`:"");
+    $("e-res").innerHTML=rank.map((p,j)=>`<tr class="${p.i===0?"me":""}"><td>${j+1}. ${p.i===0?"Tu":p.name}</td><td>${p.rounds}× al volo</td><td>🫘 ${p.beans}</td></tr>`).join("");
+    $("e-stats").innerHTML=`<div class="lab"><small>Estratti</small><b>${G.drawn.length}</b></div><div class="lab"><small>Al volo</small><b>${me().rounds}×</b></div><div class="lab"><small>Precisione</small><b>${acc}</b></div>`;
+  } else {
+    const s=Math.round((Date.now()-G.t0)/1000);
+    $("e-title").textContent="TOMBOLA!"; $("e-sub").textContent="Ho fatto tombola!"; $("e-res").innerHTML="";
+    $("e-stats").innerHTML=`<div class="lab"><small>Estratti</small><b>${G.drawn.length}</b></div><div class="lab"><small>Tempo</small><b>${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}</b></div><div class="lab"><small>Precisione</small><b>${acc}</b></div>`;
+  }
+  show("s-end");
+}
+</script>
+</body>
+</html>
